@@ -72,42 +72,58 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-butter: var(--butter);
+  --color-blush: var(--blush);
+  --color-sand: var(--sand);
+  --color-blush-ink: var(--blush-ink);
+  --color-butter-ink: var(--butter-ink);
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --shadow-soft: var(--shadow-soft);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --radius: 1rem;
+  --background: oklch(0.982 0.012 85);
+  --foreground: oklch(0.26 0.025 50);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.26 0.025 50);
   --popover: var(--card);
   --popover-foreground: var(--card-foreground);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --primary: oklch(0.28 0.03 40);
+  --primary-foreground: oklch(0.985 0.01 90);
+  --secondary: oklch(0.955 0.085 100);
+  --secondary-foreground: oklch(0.28 0.03 40);
+  --muted: oklch(0.955 0.018 80);
+  --muted-foreground: oklch(0.48 0.025 50);
+  --accent: oklch(0.925 0.04 345);
+  --accent-foreground: oklch(0.28 0.03 40);
+  --destructive: oklch(0.55 0.2 25);
+  --destructive-foreground: oklch(0.985 0.01 90);
+  --border: oklch(0.915 0.02 80);
+  --input: oklch(0.89 0.022 80);
+  --ring: oklch(0.72 0.1 350);
+  --chart-1: oklch(0.85 0.12 95);
+  --chart-2: oklch(0.8 0.09 345);
+  --chart-3: oklch(0.7 0.06 60);
+  --chart-4: oklch(0.6 0.1 350);
+  --chart-5: oklch(0.45 0.04 50);
+  --sidebar: oklch(0.968 0.02 85);
+  --sidebar-foreground: oklch(0.26 0.025 50);
+  --sidebar-primary: oklch(0.28 0.03 40);
+  --sidebar-primary-foreground: oklch(0.985 0.01 90);
+  --sidebar-accent: oklch(0.955 0.085 100);
+  --sidebar-accent-foreground: oklch(0.28 0.03 40);
+  --sidebar-border: oklch(0.915 0.02 80);
+  --sidebar-ring: oklch(0.72 0.1 350);
+  /* Brand pastels: butter is #FFF2B2, blush is #F8D7E8 */
+  --butter: oklch(0.955 0.085 100);
+  --blush: oklch(0.905 0.045 345);
+  --sand: oklch(0.945 0.025 80);
+  --blush-ink: oklch(0.45 0.13 350);
+  --butter-ink: oklch(0.45 0.09 85);
+  --gradient-brand: linear-gradient(135deg, var(--butter), var(--blush));
+  --shadow-soft: 0 1px 2px oklch(0.26 0.025 50 / 4%), 0 12px 32px -16px oklch(0.26 0.025 50 / 14%);
 }
 
 .dark {
@@ -154,5 +170,24 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
   }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+}
+
+@utility panel {
+  border-radius: 1.5rem;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+@utility bg-brand {
+  background-image: var(--gradient-brand);
 }

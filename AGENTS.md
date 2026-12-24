@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Frontend-only by the user's request: no server functions, database or sign-in. Persist state with `useLocalStorage` (src/hooks/use-local-storage.ts).
+- AI calls go from the browser to the provider with the user's own key through `src/lib/ai.ts` only; it must throw `AiError` rather than return fallback text. Why: the user forbids pretended AI output.
