@@ -1,8 +1,6 @@
-import { Link } from "@tanstack/react-router";
-import { AlertCircle, KeyRound, Loader2, Sparkles, type LucideIcon } from "lucide-react";
+import { AlertCircle, Loader2, Sparkles, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { AiFailure } from "@/hooks/use-ai";
 
 export function EmptyState({
   icon: Icon,
@@ -33,41 +31,16 @@ export function LoadingState({ label }: { label: string }) {
     >
       <Loader2 className="size-6 animate-spin text-blush-ink" aria-hidden />
       <p className="text-sm font-medium">{label}</p>
-      <p className="text-xs text-muted-foreground">This usually takes a few seconds.</p>
+      <p className="text-xs text-muted-foreground">This can take up to half a minute.</p>
     </div>
   );
 }
 
-export function ErrorNotice({ error }: { error: AiFailure }) {
+export function ErrorNotice({ message }: { message: string }) {
   return (
     <div role="alert" className="flex items-start gap-3 rounded-2xl border bg-blush px-4 py-3 text-sm">
       <AlertCircle className="mt-0.5 size-4 shrink-0 text-blush-ink" aria-hidden />
-      <div className="min-w-0">
-        <p className="font-medium">{error.message}</p>
-        {error.needsSettings && (
-          <Link to="/settings" className="mt-1 inline-block font-semibold underline underline-offset-4">
-            Open Settings
-          </Link>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Shown on every tool while no AI connection is saved. */
-export function ConnectNotice() {
-  return (
-    <div className="mb-6 grid grid-cols-[minmax(0,1fr)] items-center gap-3 rounded-2xl border bg-butter px-4 py-3 text-sm sm:flex sm:justify-between">
-      <div className="flex min-w-0 items-start gap-3">
-        <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden />
-        <p className="min-w-0">
-          <span className="font-semibold">AI isn't connected yet. </span>
-          Add your OpenAI API key to start generating. Nothing here is produced without it.
-        </p>
-      </div>
-      <Button asChild size="sm" className="shrink-0 rounded-full">
-        <Link to="/settings">Connect AI</Link>
-      </Button>
+      <p className="min-w-0 font-medium">{message}</p>
     </div>
   );
 }

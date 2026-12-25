@@ -14,7 +14,6 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { AiDisclaimer } from "@/components/app/ai-disclaimer";
-import { ConnectionPill } from "@/components/app/connection-pill";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -136,6 +135,15 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
+  // Earlier versions kept a personal OpenAI key in this browser; it is no longer used.
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem("awpa.settings");
+    } catch {
+      // Storage blocked: nothing to clean up.
+    }
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
@@ -143,9 +151,8 @@ function RootComponent() {
         <div className="flex min-h-screen w-full">
           <AppSidebar />
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b bg-background/85 px-4 backdrop-blur-md sm:px-8">
+            <header className="sticky top-0 z-20 flex h-14 items-center border-b bg-background/85 px-4 backdrop-blur-md sm:px-8">
               <SidebarTrigger aria-label="Toggle sidebar" />
-              <ConnectionPill />
             </header>
             <main className="flex-1 px-4 py-6 sm:px-8 sm:py-10">
               <div className="mx-auto w-full max-w-6xl">

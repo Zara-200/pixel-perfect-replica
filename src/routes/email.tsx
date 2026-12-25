@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Mail, RefreshCw } from "lucide-react";
 import type { FormEvent } from "react";
 
 import { CopyButton } from "@/components/app/copy-button";
 import { PageHeader } from "@/components/app/page-header";
 import {
-  ConnectNotice,
   EmptyState,
   ErrorNotice,
   GenerateButton,
@@ -17,15 +17,17 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAi } from "@/hooks/use-ai";
 import { useLocalStorage } from "@/hooks/use-local-storage";
+import { TONES, type EmailDraft, type Tone } from "@/lib/ai-types";
+import { generateEmail } from "@/lib/ai.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/email")({
   head: () => ({
     meta: [
       { title: "Smart Email Generator · AI Workplace Productivity Assistant" },
-      { name: "description", content: "Generate personalised, professional emails in a formal, friendly or persuasive tone." },
+      { name: "description", content: "Generate personalised emails in a professional, formal, friendly or persuasive tone." },
       { property: "og:title", content: "Smart Email Generator" },
-      { property: "og:description", content: "Generate personalised, professional emails in a formal, friendly or persuasive tone." },
+      { property: "og:description", content: "Generate personalised emails in a professional, formal, friendly or persuasive tone." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -33,16 +35,13 @@ export const Route = createFileRoute("/email")({
   component: EmailPage,
 });
 
-const TONES = ["Formal", "Friendly", "Persuasive"] as const;
-type Tone = (typeof TONES)[number];
-
 type EmailState = {
   recipient: string;
   subject: string;
   purpose: string;
   details: string;
   tone: Tone;
-  result: { subject: string; body: string } | null;
+  result: EmailDraft | null;
 };
 
 const INITIAL: EmailState = {
@@ -50,60 +49,26 @@ const INITIAL: EmailState = {
   subject: "",
   purpose: "",
   details: "",
-  tone: "Formal",
+  tone: "Professional",
   result: null,
 };
 
-const TONE_GUIDE: Record<Tone, string> = {
-  Formal: "Formal: polished, respectful and precise. No slang, no exclamation marks.",
-  Friendly: "Friendly: warm, approachable and conversational while staying professional.",
-  Persuasive: "Persuasive: confident and benefit-led, with a clear, specific call to action.",
-};
-
-const SCHEMA = {
-  type: "object",
-  properties: {
-    subject: { type: "string", description: "Final subject line" },
-    body: { type: "string", description: "Full email body with greeting and sign-off, plain text with line breaks" },
-  },
-  required: ["subject", "body"],
-  additionalProperties: false,
-};
-
-const SYSTEM = `You are an expert workplace communications writer.
-Write one complete, ready-to-send email based only on the details the user gives.
-Rules:
-- Address the recipient by name in the greeting when a name is given.
-- Cover every key detail; never invent facts, names, dates, prices or commitments. If something needed is missing, use a clearly marked placeholder in [square brackets].
-- Keep it concise: short paragraphs, one clear ask or next step, a suitable sign-off ending with [Your name].
-- Plain text only, no markdown.
-- Improve the subject line so it is specific and under 70 characters.`;
-
 function EmailPage() {
   const [state, setState] = useLocalStorage<EmailState>("awpa.email", INITIAL);
-  const { run, loading, error, connected, hydrated } = useAi();
+  const { run, loading, error } = useAi(useServerFn(generateEmail));
   const set = <K extends keyof EmailState>(key: K, value: EmailState[K]) =>
     setState((prev) => ({ ...prev, [key]: value }));
 
   const canSubmit = state.recipient.trim() !== "" && state.purpose.trim() !== "";
 
   const generate = async (variation: boolean) => {
-    const result = await run<{ subject: string; body: string }>({
-      schemaName: "email",
-      schema: SCHEMA,
-      system: SYSTEM,
-      user: [
-        `Recipient: ${state.recipient}`,
-        `Subject idea: ${state.subject || "(none given, propose one)"}`,
-        `Purpose of the email: ${state.purpose}`,
-        `Key details to include:\n${state.details || "(none)"}`,
-        `Tone: ${TONE_GUIDE[state.tone]}`,
-        variation && state.result
-          ? `Write a noticeably different version from this previous draft (different opening and structure):\n${state.result.body}`
-          : "",
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+    const result = await run({
+      recipient: state.recipient,
+      subject: state.subject,
+      purpose: state.purpose,
+      details: state.details,
+      tone: state.tone,
+      previousBody: variation && state.result ? state.result.body : "",
     });
     if (result) set("result", result);
   };
@@ -120,7 +85,6 @@ function EmailPage() {
         title="Write the email, skip the blank page"
         description="Share who it's for and what it needs to say. You get a personalised draft you can edit, regenerate and copy."
       />
-      {hydrated && !connected && <ConnectNotice />}
       <div className="grid gap-6 lg:grid-cols-2">
         <form onSubmit={onSubmit} className="panel space-y-5 p-6 sm:p-8">
           <div className="grid gap-5 sm:grid-cols-2">
@@ -166,7 +130,7 @@ function EmailPage() {
         </form>
 
         <section className="panel space-y-4 p-6 sm:p-8" aria-label="Generated email">
-          {error && <ErrorNotice error={error} />}
+          {error && <ErrorNotice message={error} />}
           {loading ? (
             <LoadingState label="Writing your email…" />
           ) : state.result ? (

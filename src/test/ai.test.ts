@@ -1,31 +1,36 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { AiError, generateStructured } from "@/lib/ai";
+const events = vi.hoisted(() => ({ list: [] as unknown[] }));
 
-const base = { system: "s", user: "u", schemaName: "x", schema: {} };
+vi.mock("@lovable.dev/ai-gateway", () => ({
+  GatewayError: class GatewayError extends Error {},
+  streamResponse: async () => ({
+    async *[Symbol.asyncIterator]() {
+      yield* events.list;
+    },
+  }),
+}));
 
-describe("AI generation needs a real connection", () => {
-  afterEach(() => vi.unstubAllGlobals());
+import { summariseMeeting } from "@/lib/ai.server";
 
-  it("fails without an API key and never calls the AI", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+const input = { notes: "Tom to fix the checkout bug by Wednesday.", today: "Friday 25 December 2026" };
 
-    const attempt = generateStructured({ ...base, settings: { apiKey: "  ", model: "any" } });
+describe("AI results are real model output or an error, never filler", () => {
+  it("returns what the model wrote once the response completes", async () => {
+    const data = { summary: "s", keyPoints: ["k"], decisions: [], actionItems: [] };
+    events.list = [
+      { type: "response.output_text.delta", delta: JSON.stringify(data) },
+      { type: "response.completed" },
+    ];
 
-    await expect(attempt).rejects.toMatchObject({ kind: "missing_key" });
-    await expect(attempt).rejects.toBeInstanceOf(AiError);
-    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(summariseMeeting(input)).resolves.toEqual({ ok: true, data });
   });
 
-  it("reports a rejected key instead of returning text", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ error: { message: "bad" } }), { status: 401 })),
-    );
+  it("fails instead of returning partial text when the response never completes", async () => {
+    events.list = [{ type: "response.output_text.delta", delta: '{"summary":"half' }];
 
-    await expect(
-      generateStructured({ ...base, settings: { apiKey: "sk-wrong", model: "any" } }),
-    ).rejects.toMatchObject({ kind: "invalid_key" });
+    const result = await summariseMeeting(input);
+
+    expect(result.ok).toBe(false);
   });
 });

@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { CalendarCheck, Plus, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 
 import { CopyButton } from "@/components/app/copy-button";
 import { PageHeader } from "@/components/app/page-header";
 import {
-  ConnectNotice,
   EmptyState,
   ErrorNotice,
   GenerateButton,
@@ -24,9 +24,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAi } from "@/hooks/use-ai";
+import { todayLabel, useAi } from "@/hooks/use-ai";
 import { useLocalStorage } from "@/hooks/use-local-storage";
-import { todayLabel } from "@/lib/ai";
+import type { Priority } from "@/lib/ai-types";
+import { planTasks } from "@/lib/ai.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/planner")({
@@ -43,9 +44,9 @@ export const Route = createFileRoute("/planner")({
   component: PlannerPage,
 });
 
-type Priority = "High" | "Medium" | "Low";
 type Task = { id: string; title: string; deadline: string; priority: Priority };
-type Block = { id: string; time: string; title: string; priority: Priority; note: string; done: boolean };
+// Plans saved before deadlines were shown have blocks without one.
+type Block = { id: string; time: string; title: string; priority: Priority; deadline?: string; note: string; done: boolean };
 type Day = { label: string; blocks: Block[] };
 type Plan = { overview: string; days: Day[] };
 type Horizon = "Daily" | "Weekly";
@@ -63,63 +64,20 @@ const INITIAL: PlannerState = {
 
 const PRIORITY_TONE: Record<Priority, string> = { High: "bg-blush", Medium: "bg-butter", Low: "bg-sand" };
 
-const SCHEMA = {
-  type: "object",
-  properties: {
-    overview: { type: "string", description: "2 to 3 sentences on the approach and any deadline risks" },
-    days: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          label: { type: "string", description: "Day name and date, e.g. Monday 4 January" },
-          blocks: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                time: { type: "string", description: "Start and end, e.g. 09:00 - 10:30" },
-                title: { type: "string" },
-                priority: { type: "string", enum: ["High", "Medium", "Low"] },
-                note: { type: "string", description: "Short tip or reason, may be empty" },
-              },
-              required: ["time", "title", "priority", "note"],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: ["label", "blocks"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["overview", "days"],
-  additionalProperties: false,
-};
-
-const SYSTEM = `You are a pragmatic productivity coach who builds schedules people can actually keep.
-Rules:
-- Schedule only the tasks given, inside the stated working hours. Never invent tasks, except breaks and a lunch break, which you label as such with priority "Low".
-- Order by deadline first, then priority. High priority and near-deadline work goes in the morning.
-- Split large tasks into focused blocks of 30 to 90 minutes with realistic durations, leaving short buffers between blocks.
-- Do not overfill a day. If everything cannot fit before its deadline, say so plainly in the overview.
-- Daily plan: exactly one day, starting today. Weekly plan: the next working days from today, Monday to Friday, only as many as needed up to five.
-- Keep each block's task title recognisable from the user's wording.`;
-
 function planText(plan: Plan) {
   return [
     plan.overview,
     ...plan.days.flatMap((day) => [
       "",
       day.label.toUpperCase(),
-      ...day.blocks.map((b) => `[${b.done ? "x" : " "}] ${b.time}  ${b.title} (${b.priority})${b.note ? ` - ${b.note}` : ""}`),
+      ...day.blocks.map((b) => `[${b.done ? "x" : " "}] ${b.time}  ${b.title} (${b.priority}${b.deadline ? `, due ${b.deadline}` : ""})${b.note ? ` - ${b.note}` : ""}`),
     ]),
   ].join("\n");
 }
 
 function PlannerPage() {
   const [state, setState] = useLocalStorage<PlannerState>("awpa.planner", INITIAL);
-  const { run, loading, error, connected, hydrated } = useAi();
+  const { run, loading, error } = useAi(useServerFn(planTasks));
   const plan = state.plan;
   const filled = state.tasks.filter((t) => t.title.trim() !== "");
 
@@ -149,18 +107,11 @@ function PlannerPage() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    type RawPlan = { overview: string; days: { label: string; blocks: Omit<Block, "id" | "done">[] }[] };
-    const out = await run<RawPlan>({
-      schemaName: "schedule",
-      schema: SCHEMA,
-      system: SYSTEM,
-      user: [
-        `Today's date: ${todayLabel()}`,
-        `Plan type: ${state.horizon}`,
-        `Working hours: ${state.hours || "09:00 to 17:30"}`,
-        "Tasks:",
-        ...filled.map((t, i) => `${i + 1}. ${t.title} | Deadline: ${t.deadline || "none"} | Priority: ${t.priority}`),
-      ].join("\n"),
+    const out = await run({
+      today: todayLabel(),
+      horizon: state.horizon,
+      hours: state.hours,
+      tasks: filled.map((t) => ({ title: t.title, deadline: t.deadline, priority: t.priority })),
     });
     if (out) {
       setState((prev) => ({
@@ -186,7 +137,6 @@ function PlannerPage() {
         title="A schedule you can actually keep"
         description="List what needs doing, when it's due and how much it matters. You get prioritised time blocks you can edit and tick off."
       />
-      {hydrated && !connected && <ConnectNotice />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <form onSubmit={onSubmit} className="panel h-fit space-y-5 p-6 sm:p-8">
           <fieldset className="space-y-3">
@@ -259,7 +209,7 @@ function PlannerPage() {
         </form>
 
         <section className="space-y-4" aria-label="Schedule">
-          {error && <ErrorNotice error={error} />}
+          {error && <ErrorNotice message={error} />}
           {loading ? (
             <div className="panel p-6">
               <LoadingState label="Planning your time…" />
@@ -297,6 +247,11 @@ function PlannerPage() {
                         <Badge variant="secondary" className={cn("rounded-full", PRIORITY_TONE[block.priority])}>
                           {block.priority}
                         </Badge>
+                        {block.deadline && (
+                          <Badge variant="outline" className="rounded-full">
+                            Due {block.deadline}
+                          </Badge>
+                        )}
                         {block.note && <span className="min-w-0 text-xs text-muted-foreground">{block.note}</span>}
                       </div>
                     </div>

@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { NotebookText, Plus, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 
 import { CopyButton } from "@/components/app/copy-button";
 import { PageHeader } from "@/components/app/page-header";
 import {
-  ConnectNotice,
   EmptyState,
   ErrorNotice,
   GenerateButton,
@@ -15,17 +15,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useAi } from "@/hooks/use-ai";
+import { todayLabel, useAi } from "@/hooks/use-ai";
 import { useLocalStorage } from "@/hooks/use-local-storage";
-import { todayLabel } from "@/lib/ai";
+import type { ActionItem, MeetingSummary } from "@/lib/ai-types";
+import { summariseNotes } from "@/lib/ai.functions";
 
 export const Route = createFileRoute("/meetings")({
   head: () => ({
     meta: [
       { title: "Meeting Notes Summarizer · AI Workplace Productivity Assistant" },
-      { name: "description", content: "Turn long meeting notes into a clear summary, key decisions, action items, owners and deadlines." },
+      { name: "description", content: "Turn long meeting notes into a clear summary, key points, decisions, action items, owners and deadlines." },
       { property: "og:title", content: "Meeting Notes Summarizer" },
-      { property: "og:description", content: "Turn long meeting notes into a clear summary, key decisions, action items, owners and deadlines." },
+      { property: "og:description", content: "Turn long meeting notes into a clear summary, key points, decisions, action items, owners and deadlines." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -33,45 +34,16 @@ export const Route = createFileRoute("/meetings")({
   component: MeetingsPage,
 });
 
-type ActionItem = { task: string; owner: string; deadline: string };
-type Summary = { summary: string; decisions: string[]; actionItems: ActionItem[] };
+type Summary = MeetingSummary;
 type MeetingState = { notes: string; result: Summary | null };
-
-const SCHEMA = {
-  type: "object",
-  properties: {
-    summary: { type: "string", description: "3 to 5 sentence overview of the meeting" },
-    decisions: { type: "array", items: { type: "string" }, description: "Decisions that were actually made" },
-    actionItems: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          task: { type: "string" },
-          owner: { type: "string", description: "Person responsible, or 'Unassigned'" },
-          deadline: { type: "string", description: "Deadline as stated, or 'No deadline set'" },
-        },
-        required: ["task", "owner", "deadline"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ["summary", "decisions", "actionItems"],
-  additionalProperties: false,
-};
-
-const SYSTEM = `You are a meticulous chief of staff who turns raw meeting notes into a reliable record.
-Rules:
-- Use only what is in the notes. Never invent decisions, owners or dates.
-- Summary: 3 to 5 plain sentences covering purpose, main discussion and outcome.
-- Decisions: only things that were agreed, one short sentence each. Empty list if none.
-- Action items: one concrete task each, starting with a verb. Owner is the named person responsible, or "Unassigned". Deadline is the date or timeframe stated in the notes (resolve relative dates like "next Friday" against today's date), or "No deadline set".
-- Plain text, no markdown.`;
 
 function toText(r: Summary) {
   return [
     "SUMMARY",
     r.summary,
+    "",
+    "KEY POINTS",
+    ...(r.keyPoints.length ? r.keyPoints.map((k) => `- ${k}`) : ["- None recorded"]),
     "",
     "KEY DECISIONS",
     ...(r.decisions.length ? r.decisions.map((d) => `- ${d}`) : ["- None recorded"]),
@@ -83,21 +55,60 @@ function toText(r: Summary) {
   ].join("\n");
 }
 
+function EditableList({
+  title,
+  itemLabel,
+  empty,
+  items,
+  onChange,
+}: {
+  title: string;
+  itemLabel: string;
+  empty: string;
+  items: string[];
+  onChange: (items: string[]) => void;
+}) {
+  return (
+    <div className="panel space-y-3 p-6">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {items.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
+      {items.map((item, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <Input
+            aria-label={`${itemLabel} ${i + 1}`}
+            value={item}
+            onChange={(e) => onChange(items.map((d, j) => (j === i ? e.target.value : d)))}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`Remove ${itemLabel.toLowerCase()} ${i + 1}`}
+            onClick={() => onChange(items.filter((_, j) => j !== i))}
+          >
+            <Trash2 aria-hidden />
+          </Button>
+        </div>
+      ))}
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...items, ""])}>
+        <Plus aria-hidden />
+        Add {itemLabel.toLowerCase()}
+      </Button>
+    </div>
+  );
+}
+
 function MeetingsPage() {
   const [state, setState] = useLocalStorage<MeetingState>("awpa.meetings", { notes: "", result: null });
-  const { run, loading, error, connected, hydrated } = useAi();
-  const result = state.result;
+  const { run, loading, error } = useAi(useServerFn(summariseNotes));
+  // Summaries saved before key points existed have none.
+  const result = state.result ? { ...state.result, keyPoints: state.result.keyPoints ?? [] } : null;
   const patch = (change: Partial<Summary>) =>
     setState((prev) => (prev.result ? { ...prev, result: { ...prev.result, ...change } } : prev));
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const out = await run<Summary>({
-      schemaName: "meeting_summary",
-      schema: SCHEMA,
-      system: SYSTEM,
-      user: `Today's date: ${todayLabel()}\n\nMeeting notes:\n"""\n${state.notes}\n"""`,
-    });
+    const out = await run({ notes: state.notes, today: todayLabel() });
     if (out) setState((prev) => ({ ...prev, result: out }));
   };
 
@@ -106,9 +117,8 @@ function MeetingsPage() {
       <PageHeader
         eyebrow="Meeting Notes Summarizer"
         title="From messy notes to a clear record"
-        description="Paste your notes or transcript. You get a summary, the decisions made, and who owes what by when."
+        description="Paste your notes or transcript. You get a summary, the key points, the decisions made, and who owes what by when."
       />
-      {hydrated && !connected && <ConnectNotice />}
       <div className="grid gap-6 lg:grid-cols-2">
         <form onSubmit={onSubmit} className="panel h-fit space-y-5 p-6 sm:p-8">
           <div className="space-y-2">
@@ -129,7 +139,7 @@ function MeetingsPage() {
         </form>
 
         <section className="space-y-4" aria-label="Meeting summary">
-          {error && <ErrorNotice error={error} />}
+          {error && <ErrorNotice message={error} />}
           {loading ? (
             <div className="panel p-6">
               <LoadingState label="Reading your notes…" />
@@ -146,26 +156,20 @@ function MeetingsPage() {
                 <Textarea id="summary" rows={6} value={result.summary} onChange={(e) => patch({ summary: e.target.value })} />
               </div>
 
-              <div className="panel space-y-3 p-6">
-                <h2 className="text-lg font-semibold">Key decisions</h2>
-                {result.decisions.length === 0 && <p className="text-sm text-muted-foreground">No decisions were recorded in these notes.</p>}
-                {result.decisions.map((decision, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <Input
-                      aria-label={`Decision ${i + 1}`}
-                      value={decision}
-                      onChange={(e) => patch({ decisions: result.decisions.map((d, j) => (j === i ? e.target.value : d)) })}
-                    />
-                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove decision ${i + 1}`} onClick={() => patch({ decisions: result.decisions.filter((_, j) => j !== i) })}>
-                      <Trash2 aria-hidden />
-                    </Button>
-                  </div>
-                ))}
-                <Button type="button" variant="outline" size="sm" onClick={() => patch({ decisions: [...result.decisions, ""] })}>
-                  <Plus aria-hidden />
-                  Add decision
-                </Button>
-              </div>
+              <EditableList
+                title="Key points"
+                itemLabel="Key point"
+                empty="No key points were found in these notes."
+                items={result.keyPoints}
+                onChange={(keyPoints) => patch({ keyPoints })}
+              />
+              <EditableList
+                title="Key decisions"
+                itemLabel="Decision"
+                empty="No decisions were recorded in these notes."
+                items={result.decisions}
+                onChange={(decisions) => patch({ decisions })}
+              />
 
               <div className="panel space-y-3 p-6">
                 <h2 className="text-lg font-semibold">Action items</h2>
